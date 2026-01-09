@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Zombie Unscramble – BAYBARS STUDIO</title>
+<style>
+body{
+  margin:0;
+  background:#000;
+  color:#0f0;
+  font-family: monospace;
+  text-align:center;
+}
+canvas{
+  border:4px solid #0f0;
+  background:#111;
+}
+input,button{
+  font-size:20px;
+  margin:4px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🧟 BAYBARS STUDIO</h1>
+<h3>this is soooooo good 😎</h3>
+
+<button onclick="startGame()">▶ START</button>
+<button onclick="document.documentElement.requestFullscreen()">⛶ FULLSCREEN</button>
+
+<h2 id="scrambled"></h2>
+<input id="answer" placeholder="type answer">
+
+<p>
+❤️ <span id="lives">3</span>
+| 🧟 Level <span id="level">1</span>
+</p>
+
+<canvas id="game" width="900" height="260"></canvas>
+
+<script>
+/* ================= CORE STATE ================= */
+let lives=3, level=1, solved=0;
+let lastTime=0, gameRunning=false;
+const words=["cat","dog","sun","book","car","tree","fish","hat"];
+
+/* ================= CANVAS ================= */
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+/* ================= BULLET ================= */
+class Bullet{
+  constructor(){
+    this.x=110;
+    this.y=185;
+    this.speed=400;
+    this.active=true;
+  }
+  update(dt){
+    this.x+=this.speed*dt;
+    if(this.x>canvas.width) this.active=false;
+  }
+  draw(){
+    ctx.fillStyle="#ff0";
+    ctx.fillRect(this.x,this.y,10,3);
+  }
+}
+
+/* ================= ZOMBIE ================= */
+class Zombie{
+  constructor(type){
+    this.type=type;
+    this.x=canvas.width+20;
+    this.y=160;
+    this.frame=0;
+    this.frameTime=0;
+    this.hitFlash=0;
+
+    if(type==="fast"){
+      this.speed=120;
+      this.hp=1;
+      this.color="#ff0";
+    }else if(type==="tank"){
+      this.speed=40;
+      this.hp=4;
+      this.color="#f00";
+    }else{
+      this.speed=70;
+      this.hp=2;
+      this.color="#0f0";
+    }
+  }
+
+  update(dt){
+    this.x-=this.speed*dt;
+    this.frameTime+=dt;
+    if(this.frameTime>0.15){
+      this.frame=(this.frame+1)%2;
+      this.frameTime=0;
+    }
+
+    if(this.x<120){
+      lives--;
+      this.x=canvas.width+Math.random()*200;
+    }
+
+    if(this.hitFlash>0) this.hitFlash-=dt;
+  }
+
+  draw(){
+    ctx.fillStyle=this.hitFlash>0?"#f00":this.color;
+    ctx.fillRect(this.x,this.y,22,30);      // body
+    ctx.fillRect(this.x+4,this.y-12,14,12); // head
+
+    // legs animation
+    if(this.frame===0){
+      ctx.fillRect(this.x,this.y+30,6,10);
+      ctx.fillRect(this.x+14,this.y+30,6,10);
+    }else{
+      ctx.fillRect(this.x+2,this.y+30,6,10);
+      ctx.fillRect(this.x+12,this.y+30,6,10);
+    }
+  }
+}
+
+/* ================= GAME OBJECTS ================= */
+let zombies=[];
+let bullets=[];
+
+/* ================= WORD ================= */
+let currentWord="", scrambled="";
+function nextWord(){
+  currentWord=words[Math.floor(Math.random()*words.length)];
+  scrambled=currentWord.split('').sort(()=>0.5-Math.random()).join('');
+  document.getElementById("scrambled").innerText="🔀 "+scrambled;
+}
+
+/* ================= INPUT ================= */
+document.getElementById("answer").addEventListener("keydown",e=>{
+  if(e.key==="Enter"){
+    if(e.target.value.toLowerCase()===currentWord){
+      fire();
+      solved++;
+      if(solved%3===0){
+        level++;
+        spawnZombie();
+      }
+    }
+    e.target.value="";
+    nextWord();
+  }
+});
+
+/* ================= FIRE ================= */
+function fire(){
+  bullets.push(new Bullet());
+}
+
+/* ================= SPAWN ================= */
+function spawnZombie(){
+  let r=Math.random();
+  if(level>4 && r>0.7) zombies.push(new Zombie("tank"));
+  else if(level>2 && r>0.4) zombies.push(new Zombie("fast"));
+  else zombies.push(new Zombie("normal"));
+}
+
+/* ================= LOOP ================= */
+function loop(ts){
+  if(!gameRunning) return;
+  const dt=(ts-lastTime)/1000;
+  lastTime=ts;
+
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // base
+  ctx.fillStyle="#0f0";
+  ctx.fillRect(60,160,50,50);
+
+  bullets.forEach(b=>b.update(dt));
+  bullets=bullets.filter(b=>b.active);
+
+  zombies.forEach(z=>z.update(dt));
+
+  // COLLISION
+  bullets.forEach(b=>{
+    zombies.forEach(z=>{
+      if(b.x>z.x && b.x<z.x+30){
+        z.hp--;
+        z.hitFlash=0.15;
+        b.active=false;
+      }
+    });
+  });
+
+  zombies=zombies.filter(z=>z.hp>0);
+
+  bullets.forEach(b=>b.draw());
+  zombies.forEach(z=>z.draw());
+
+  document.getElementById("lives").innerText=lives;
+  document.getElementById("level").innerText=level;
+
+  if(lives<=0){
+    alert("💀 GAME OVER");
+    location.reload();
+    return;
+  }
+
+  requestAnimationFrame(loop);
+}
+
+/* ================= START ================= */
+function startGame(){
+  lives=3; level=1; solved=0;
+  zombies=[]; bullets=[];
+  spawnZombie();
+  nextWord();
+  gameRunning=true;
+  lastTime=performance.now();
+  requestAnimationFrame(loop);
+}
+</script>
+
+</body>
+</html>
